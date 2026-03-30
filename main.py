@@ -1,11 +1,9 @@
 from __future__ import annotations
-
 import json
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
-
 import joblib
 import numpy as np
 import pandas as pd
@@ -195,17 +193,14 @@ def predict(request: PredictRequest) -> PredictResponse:
         raise HTTPException(422,
             f"Invalid loyalty_status. Valid options: {VALID_LOYALTY}")
 
-    # ── Distance + zone ───────────────────────────────────────────────────────
     distance_km = state.distance_matrix[pickup][drop]
     pickup_zone = state.location_zone.get(pickup, 'Suburban')
 
-    # ── Time ──────────────────────────────────────────────────────────────────
     now         = datetime.now()
     hour        = now.hour
     day_of_week = now.weekday()
     time_slot   = hour_to_time_slot(hour)
 
-    # ── Step 1: Demand prediction ─────────────────────────────────────────────
     try:
         demand_feat  = build_demand_features(pickup, pickup_zone, hour, day_of_week)
         demand_enc   = state.demand_model.predict(demand_feat)
@@ -213,11 +208,9 @@ def predict(request: PredictRequest) -> PredictResponse:
     except Exception as exc:
         raise HTTPException(500, f"Demand model error: {exc}")
 
-    # ── Step 2: Riders/drivers from demand level ──────────────────────────────
     num_riders, num_drivers = demand_level_to_riders_drivers(demand_level)
     dsr = num_riders / max(num_drivers, 1)
 
-    # ── Step 3: Surge multiplier (mirrors training formula exactly) ───────────
     surge = 1.0
     if dsr > 2:  surge *= 1.10
     if dsr > 3:  surge *= 1.20
@@ -226,7 +219,6 @@ def predict(request: PredictRequest) -> PredictResponse:
     if dsr > 12: surge *= 1.75
     surge = round(surge, 4)
 
-    # ── Step 4: Final price prediction ────────────────────────────────────────
     try:
         pricing_feat = build_pricing_features(
             pickup_location      = pickup,
@@ -266,14 +258,12 @@ def predict(request: PredictRequest) -> PredictResponse:
 
 @app.post("/predict/simulate", tags=["testing"])
 def predict_simulate(request: PredictRequest, hour: int = 8):
-    """Simulate a prediction at a specific hour for testing."""
-    # Same as /predict but with injected hour instead of server time
     pickup = request.pickup_location.strip()
     drop   = request.drop_location.strip()
     
     distance_km = state.distance_matrix[pickup][drop]
     pickup_zone = state.location_zone.get(pickup, 'Suburban')
-    day_of_week = 1  # Tuesday — weekday rush
+    day_of_week = 1  
     time_slot   = hour_to_time_slot(hour)
 
     demand_feat  = build_demand_features(pickup, pickup_zone, hour, day_of_week)
