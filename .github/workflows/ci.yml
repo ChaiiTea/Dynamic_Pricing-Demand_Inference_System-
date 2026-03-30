@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t fare_system .
+
+      - name: Start container
+        run: |
+          docker run -d --name fare_api -p 8000:8000 fare_system
+          sleep 10
+
+      - name: Health check
+        run: |
+          curl --fail http://localhost:8000/health
+
+      - name: Predict smoke test
+        run: |
+          curl --fail -X POST http://localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"pickup_location":"Koramangala","drop_location":"Indiranagar","vehicle_type":"Auto"}'
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f fare_api
